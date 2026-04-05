@@ -188,6 +188,9 @@ message BattleChunkValue {
   optional int64 position_sampled_at = 6;
   optional string alignment_source = 7;
   optional string reporter_id = 8;
+  optional string room_code = 9;
+  optional string color_mode = 10;
+  optional string color_semantic_key = 11;
 }
 
 message BattleChunkEntry {
@@ -332,6 +335,7 @@ message TabPlayersPatchScope {
 message StateKeepalive {
   repeated string players = 1;
   repeated string entities = 2;
+  repeated BattleChunkRef battle_chunks = 3;
 }
 
 message SourceStateClear {
@@ -355,6 +359,19 @@ message BattleMapObservation {
   int64 parsed_at = 6;
   repeated BattleMapObservationCandidate candidates = 7;
   repeated BattleMapObservationCell cells = 8;
+}
+
+message BattleChunkMetaRequest {
+  repeated BattleChunkRef battle_chunks = 1;
+}
+
+message BattleChunkMetaEntry {
+  BattleChunkRef ref = 1;
+  BattleChunkValue data = 2;
+}
+
+message BattleChunkMetaSnapshot {
+  repeated BattleChunkMetaEntry battle_chunks = 1;
 }
 
 message PlayerReportBundle {
@@ -534,5 +551,7 @@ message WireEnvelope {
     Digest digest = 22;
     RefreshRequest refresh_request = 23;
     ReportRateHint report_rate_hint = 24;
+    BattleChunkMetaRequest battle_chunk_meta_request = 25;
+    BattleChunkMetaSnapshot battle_chunk_meta_snapshot = 26;
   }
 }

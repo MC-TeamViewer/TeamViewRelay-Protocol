@@ -38,13 +38,13 @@
 
 ## 消费方式
 
-当前工作区内的三个消费仓库通过 `third_party/TeamViewRelay-Protocol` 指向本目录：
+消费仓库通过 `third_party/TeamViewRelay-Protocol` 这一 git submodule 锚定本仓库的具体 commit：
 
 - `Minecraft-TeamViewer-Backend`
 - `Minecraft-TeamViewer-Web-Script`
 - `Minecraft_TeamViewer`
 
-后续若拆成独立 Git 仓库，可直接将这些路径替换为真正的 Git submodule。
+不要依赖本仓库的 branch head；应先发布协议 tag，再在消费仓库中更新 submodule 指针。
 
 ## 给开发者的约束
 
