@@ -191,6 +191,7 @@ message BattleChunkValue {
   optional string room_code = 9;
   optional string color_mode = 10;
   optional string color_semantic_key = 11;
+  optional string mode = 12;
 }
 
 message BattleChunkEntry {
@@ -359,6 +360,7 @@ message BattleMapObservation {
   int64 parsed_at = 6;
   repeated BattleMapObservationCandidate candidates = 7;
   repeated BattleMapObservationCell cells = 8;
+  optional string mode = 9;
 }
 
 message BattleChunkMetaRequest {
