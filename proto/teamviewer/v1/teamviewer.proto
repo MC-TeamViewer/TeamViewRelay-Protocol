@@ -6,6 +6,25 @@ option java_multiple_files = true;
 option java_package = "fun.prof_chen.teamviewer.main_code.network.proto";
 option java_outer_classname = "TeamviewerProto";
 
+enum ClientRole {
+  CLIENT_ROLE_UNSPECIFIED = 0;
+  CLIENT_ROLE_PLAYER = 1;
+  CLIENT_ROLE_EXTERNAL_SOURCE = 2;
+}
+
+enum ExternalSourceHealth {
+  EXTERNAL_SOURCE_HEALTH_UNSPECIFIED = 0;
+  EXTERNAL_SOURCE_HEALTH_STARTING = 1;
+  EXTERNAL_SOURCE_HEALTH_HEALTHY = 2;
+  EXTERNAL_SOURCE_HEALTH_DEGRADED = 3;
+  EXTERNAL_SOURCE_HEALTH_UNAVAILABLE = 4;
+}
+
+message ExternalSourceStatus {
+  ExternalSourceHealth health = 1;
+  optional string failure_code = 2;
+}
+
 message StringList {
   repeated string values = 1;
 }
@@ -222,6 +241,8 @@ message PlayerHandshakeRequest {
   optional int32 preferred_report_interval_ticks = 6;
   optional int32 min_report_interval_ticks = 7;
   optional int32 max_report_interval_ticks = 8;
+  optional ClientRole client_role = 9;
+  optional string client_display_name = 10;
 }
 
 message WebMapHandshakeRequest {
@@ -391,6 +412,7 @@ message PlayerReportBundle {
   optional SourceStateClear source_state_clear = 20;
   optional WaypointsDelete waypoints_delete = 21;
   optional WaypointsEntityDeathCancel waypoints_entity_death_cancel = 22;
+  optional ExternalSourceStatus external_source_status = 23;
 }
 
 message HandshakeAck {
@@ -408,6 +430,7 @@ message HandshakeAck {
   optional int32 player_timeout_sec = 12;
   optional int32 entity_timeout_sec = 13;
   optional int32 battle_chunk_timeout_sec = 14;
+  optional ClientRole accepted_client_role = 15;
 }
 
 message WebMapPlayerMarkAckDetail {
