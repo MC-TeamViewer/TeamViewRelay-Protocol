@@ -108,6 +108,32 @@ message PlayerDelta {
   optional double height = 15;
 }
 
+message LastSeenPlayerData {
+  double x = 1;
+  double y = 2;
+  double z = 3;
+  string dimension = 4;
+  string player_name = 5;
+  string player_uuid = 6;
+  int64 last_seen_at_utc_ms = 7;
+  int64 position_observed_at_utc_ms = 8;
+  int64 offline_detected_at_utc_ms = 9;
+}
+
+message LastSeenPlayersReplace {
+  map<string, LastSeenPlayerData> players = 1;
+}
+
+message LastSeenPlayerUpsert {
+  string id = 1;
+  LastSeenPlayerData data = 2;
+}
+
+message LastSeenPlayerPatchScope {
+  repeated LastSeenPlayerUpsert upsert = 1;
+  repeated string delete = 2;
+}
+
 message EntityData {
   double x = 1;
   double y = 2;
@@ -413,6 +439,8 @@ message PlayerReportBundle {
   optional WaypointsDelete waypoints_delete = 21;
   optional WaypointsEntityDeathCancel waypoints_entity_death_cancel = 22;
   optional ExternalSourceStatus external_source_status = 23;
+  optional LastSeenPlayersReplace last_seen_players_replace = 24;
+  optional LastSeenPlayerPatchScope last_seen_players_patch = 25;
 }
 
 message HandshakeAck {
@@ -484,6 +512,7 @@ message SnapshotFull {
   repeated string connections = 8;
   optional int32 connections_count = 9;
   optional double server_time = 10;
+  map<string, LastSeenPlayerData> last_seen_players = 11;
 }
 
 message BattleChunkUpsert {
@@ -516,6 +545,7 @@ message Patch {
   optional StringList connections = 7;
   optional int32 connections_count = 8;
   optional double server_time = 9;
+  optional LastSeenPlayerPatchScope last_seen_players = 10;
 }
 
 message Digest {
@@ -523,6 +553,7 @@ message Digest {
   string entities = 2;
   string waypoints = 3;
   optional string battle_chunks = 4;
+  optional string last_seen_players = 5;
 }
 
 message RefreshRequest {
