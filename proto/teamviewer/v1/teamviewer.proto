@@ -144,6 +144,8 @@ message LastSeenPlayersReplace {
 message LastSeenPlayerUpsert {
   string id = 1;
   LastSeenPlayerData data = 2;
+  // JSON field names to remove from the cached object before applying data.
+  repeated string clear_fields = 3;
 }
 
 message LastSeenPlayerPatchScope {
@@ -350,6 +352,8 @@ message PlayersReplace {
 message PlayerUpsert {
   string id = 1;
   PlayerDelta data = 2;
+  // JSON field names to remove from the cached object before applying data.
+  repeated string clear_fields = 3;
 }
 
 message PlayerPatchScope {
@@ -364,6 +368,8 @@ message EntitiesReplace {
 message EntityUpsert {
   string id = 1;
   EntityDelta data = 2;
+  // JSON field names to remove from the cached object before applying data.
+  repeated string clear_fields = 3;
 }
 
 message EntityPatchScope {
@@ -378,6 +384,8 @@ message WaypointsReplace {
 message WaypointUpsert {
   string id = 1;
   WaypointDelta data = 2;
+  // JSON field names to remove from the cached object before applying data.
+  repeated string clear_fields = 3;
 }
 
 message WaypointPatchScope {
@@ -537,6 +545,8 @@ message SnapshotFull {
 message BattleChunkUpsert {
   BattleChunkRef ref = 1;
   BattleChunkValue data = 2;
+  // JSON field names to remove from the cached object before applying data.
+  repeated string clear_fields = 3;
 }
 
 message BattleChunkPatchScope {
@@ -547,6 +557,8 @@ message BattleChunkPatchScope {
 message PlayerMarkUpsert {
   string id = 1;
   PlayerMark data = 2;
+  // JSON field names to remove from the cached object before applying data.
+  repeated string clear_fields = 3;
 }
 
 message PlayerMarkPatchScope {
