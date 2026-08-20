@@ -12,6 +12,15 @@ enum ClientRole {
   CLIENT_ROLE_EXTERNAL_SOURCE = 2;
 }
 
+// Authoritative source selected by TeamViewRelay for one player position.
+// These values are stamped by the server and must not be trusted from reports.
+enum PlayerPositionSourceKind {
+  PLAYER_POSITION_SOURCE_KIND_UNSPECIFIED = 0;
+  PLAYER_POSITION_SOURCE_KIND_SELF_REPORT = 1;
+  PLAYER_POSITION_SOURCE_KIND_PLAYER_REPORT = 2;
+  PLAYER_POSITION_SOURCE_KIND_EXTERNAL_SOURCE = 3;
+}
+
 enum ExternalSourceHealth {
   EXTERNAL_SOURCE_HEALTH_UNSPECIFIED = 0;
   EXTERNAL_SOURCE_HEALTH_STARTING = 1;
@@ -88,6 +97,10 @@ message PlayerData {
   optional bool is_riding = 13;
   optional double width = 14;
   optional double height = 15;
+  optional string position_source_id = 16;
+  optional PlayerPositionSourceKind position_source_kind = 17;
+  optional string position_source_display_name = 18;
+  optional double position_resolution = 19;
 }
 
 message PlayerDelta {
@@ -106,6 +119,10 @@ message PlayerDelta {
   optional bool is_riding = 13;
   optional double width = 14;
   optional double height = 15;
+  optional string position_source_id = 16;
+  optional PlayerPositionSourceKind position_source_kind = 17;
+  optional string position_source_display_name = 18;
+  optional double position_resolution = 19;
 }
 
 message LastSeenPlayerData {
@@ -269,6 +286,8 @@ message PlayerHandshakeRequest {
   optional int32 max_report_interval_ticks = 8;
   optional ClientRole client_role = 9;
   optional string client_display_name = 10;
+  // Coordinate quantization step in blocks. Omit for continuous/unknown data.
+  optional double position_resolution = 11;
 }
 
 message WebMapHandshakeRequest {
