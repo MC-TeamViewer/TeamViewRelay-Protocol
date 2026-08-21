@@ -46,6 +46,21 @@
 
 不要依赖本仓库的 branch head；应先发布协议 tag，再在消费仓库中更新 submodule 指针。
 
+## Tab 历史同步（0.7.0）
+
+0.7.0 为每个房间维护“每个玩家 UUID 最新一次被观察到的 Tab 标签”，用于离线玩家的城镇归属分析。
+它不是标签变更审计日志；实时 Tab 数据始终应覆盖历史缓存。
+
+- `TabHistorySubscribeRequest` / `TabHistoryDigest`：订阅数据集 head，digest 变化后再发起同步。
+- `TabHistorySyncRequest` / `TabHistorySyncChunk`：支持完整镜像和从已知 revision 开始的增量镜像。
+- `TabHistoryLookupRequest` / `TabHistoryLookupChunk`：按 UUID 或玩家名查询，不要求客户端下载整个房间。
+- 握手中的 `TabHistoryCapabilities` 声明单消息的条目数、编码字节数和查询 selector 上限。`max_chunk_entries`
+  不是房间玩家总数上限；数千条记录会拆成多个 chunk。
+- 所有请求都隐式绑定当前 WebSocket 握手确定的 `room_code`，请求消息不接受另一个房间号。
+- `TabPlayerEntry.scoreboard_team_id` 是原版计分板 Team 的内部名称；prefix、suffix、Team color 和解析后的
+  格式 span 分别透传。旧客户端继续读取无格式的 `display_name` / `prefixed_name`。
+- digest 与 entry ETag 使用 SHA-256；完整/增量响应中的所有 chunk 使用同一个固定 `TabHistoryHead`。
+
 ## 给开发者的约束
 
 - 不要在消费仓库中复制、重建或手改 `.proto` 副本。

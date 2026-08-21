@@ -3,8 +3,8 @@ syntax = "proto3";
 package teamviewer.v1;
 
 option java_multiple_files = true;
-option java_package = "fun.prof_chen.teamviewer.main_code.network.proto";
 option java_outer_classname = "TeamviewerProto";
+option java_package = "fun.prof_chen.teamviewer.main_code.network.proto";
 
 enum ClientRole {
   CLIENT_ROLE_UNSPECIFIED = 0;
@@ -38,6 +38,25 @@ message StringList {
   repeated string values = 1;
 }
 
+// Version-neutral, resolved visual text. Minecraft-version adapters flatten
+// native Text/Component trees into these spans before crossing the SDK boundary.
+message FormattedTextSpan {
+  string text = 1;
+  optional fixed32 color_argb = 2;
+  optional fixed32 shadow_color_argb = 3;
+  optional bool bold = 4;
+  optional bool italic = 5;
+  optional bool underlined = 6;
+  optional bool strikethrough = 7;
+  optional bool obfuscated = 8;
+  optional string font_id = 9;
+}
+
+message FormattedText {
+  string plain_text = 1;
+  repeated FormattedTextSpan spans = 2;
+}
+
 message SameServerGroup {
   string group_id = 1;
   repeated string members = 2;
@@ -50,8 +69,139 @@ message SameServerGroupList {
 message TabPlayerEntry {
   optional string uuid = 1;
   optional string name = 2;
+  // Complete, resolved, plain player-list display name.
   optional string display_name = 3;
+  // Legacy plain scoreboard prefix. New consumers should use scoreboard_prefix.
   optional string prefixed_name = 4;
+  optional string scoreboard_team_id = 5;
+  optional string scoreboard_prefix = 6;
+  optional string scoreboard_suffix = 7;
+  // Vanilla scoreboard team color as 0x00RRGGBB.
+  optional fixed32 scoreboard_color_rgb = 8;
+  optional FormattedText formatted_display_name = 9;
+  optional FormattedText formatted_scoreboard_prefix = 10;
+  optional FormattedText formatted_scoreboard_suffix = 11;
+}
+
+// History synchronization is chunked. Limits in capabilities are per message,
+// never limits on the number of players retained by a room.
+enum TabHistorySyncMode {
+  TAB_HISTORY_SYNC_MODE_UNSPECIFIED = 0;
+  TAB_HISTORY_SYNC_MODE_FULL = 1;
+  TAB_HISTORY_SYNC_MODE_DELTA = 2;
+}
+
+enum TabHistoryResetReason {
+  TAB_HISTORY_RESET_REASON_UNSPECIFIED = 0;
+  TAB_HISTORY_RESET_REASON_BASE_UNKNOWN = 1;
+  TAB_HISTORY_RESET_REASON_DELTA_EXPIRED = 2;
+  TAB_HISTORY_RESET_REASON_DIGEST_MISMATCH = 3;
+}
+
+enum TabHistoryErrorCode {
+  TAB_HISTORY_ERROR_CODE_UNSPECIFIED = 0;
+  TAB_HISTORY_ERROR_CODE_INVALID_REQUEST = 1;
+  TAB_HISTORY_ERROR_CODE_TOO_MANY_SELECTORS = 2;
+  TAB_HISTORY_ERROR_CODE_UNSUPPORTED = 3;
+  TAB_HISTORY_ERROR_CODE_INTERNAL = 4;
+}
+
+message TabHistoryCapabilities {
+  bool supported = 1;
+  repeated TabHistorySyncMode sync_modes = 2;
+  uint32 default_chunk_entries = 3;
+  uint32 max_chunk_entries = 4;
+  uint32 max_chunk_bytes = 5;
+  uint32 max_lookup_selectors = 6;
+  // Zero means records are retained permanently.
+  uint32 retention_days = 7;
+  // Zero means deltas are retained permanently.
+  uint32 delta_retention_days = 8;
+  uint32 max_formatted_text_spans = 9;
+  uint32 max_formatted_text_utf8_bytes = 10;
+}
+
+message TabHistoryEntry {
+  TabPlayerEntry player = 1;
+  int64 label_first_observed_at_utc_ms = 2;
+  int64 last_observed_at_utc_ms = 3;
+  uint64 revision = 4;
+  // SHA-256 of the canonical serialized player label and its timestamps.
+  bytes etag_sha256 = 5;
+}
+
+message TabHistoryHead {
+  uint64 revision = 1;
+  // SHA-256 of sorted (UUID bytes || entry ETag) pairs.
+  bytes digest_sha256 = 2;
+  uint32 record_count = 3;
+  int64 generated_at_utc_ms = 4;
+  // A DELTA base must be at least this revision. Zero means no deltas exist.
+  uint64 oldest_available_delta_revision = 5;
+}
+
+message TabHistorySubscribeRequest {
+  bool enabled = 1;
+  optional uint64 known_revision = 2;
+  optional bytes known_digest_sha256 = 3;
+}
+
+message TabHistorySyncRequest {
+  string request_id = 1;
+  TabHistorySyncMode preferred_mode = 2;
+  optional uint64 base_revision = 3;
+  optional bytes base_digest_sha256 = 4;
+  optional uint32 max_chunk_entries = 5;
+  // If true, the server may answer a DELTA request with a FULL stream.
+  bool allow_full_fallback = 6;
+}
+
+message TabHistoryLookupSelector {
+  oneof selector {
+    string uuid = 1;
+    // Server matching is trim + Unicode NFKC + case-fold.
+    string name = 2;
+  }
+}
+
+message TabHistoryLookupRequest {
+  string request_id = 1;
+  repeated TabHistoryLookupSelector selectors = 2;
+  optional uint32 max_chunk_entries = 3;
+}
+
+message TabHistoryDigest {
+  TabHistoryHead head = 1;
+}
+
+message TabHistorySyncChunk {
+  string request_id = 1;
+  TabHistorySyncMode mode = 2;
+  TabHistoryHead head = 3;
+  repeated TabHistoryEntry upsert = 4;
+  repeated string delete_uuids = 5;
+  uint32 chunk_index = 6;
+  uint32 chunk_count = 7;
+  bool final = 8;
+  optional TabHistoryResetReason reset_reason = 9;
+  optional TabHistoryErrorCode error_code = 10;
+  optional string error_detail = 11;
+}
+
+message TabHistoryLookupResult {
+  uint32 selector_index = 1;
+  repeated TabHistoryEntry entries = 2;
+}
+
+message TabHistoryLookupChunk {
+  string request_id = 1;
+  TabHistoryHead head = 2;
+  repeated TabHistoryLookupResult results = 3;
+  uint32 chunk_index = 4;
+  uint32 chunk_count = 5;
+  bool final = 6;
+  optional TabHistoryErrorCode error_code = 7;
+  optional string error_detail = 8;
 }
 
 message TabPlayerReport {
@@ -306,8 +456,7 @@ message AdminHandshakeRequest {
   optional string room_code = 4;
 }
 
-message Ping {
-}
+message Ping {}
 
 message ResyncRequest {
   optional string reason = 1;
@@ -325,8 +474,7 @@ message CommandPlayerMarkClear {
   string player_id = 1;
 }
 
-message CommandPlayerMarkClearAll {
-}
+message CommandPlayerMarkClearAll {}
 
 message CommandSameServerFilterSet {
   bool enabled = 1;
@@ -486,6 +634,7 @@ message HandshakeAck {
   optional int32 entity_timeout_sec = 13;
   optional int32 battle_chunk_timeout_sec = 14;
   optional ClientRole accepted_client_role = 15;
+  optional TabHistoryCapabilities tab_history = 16;
 }
 
 message WebMapPlayerMarkAckDetail {
@@ -640,5 +789,11 @@ message WireEnvelope {
     ReportRateHint report_rate_hint = 24;
     BattleChunkMetaRequest battle_chunk_meta_request = 25;
     BattleChunkMetaSnapshot battle_chunk_meta_snapshot = 26;
+    TabHistorySubscribeRequest tab_history_subscribe_request = 27;
+    TabHistorySyncRequest tab_history_sync_request = 28;
+    TabHistoryLookupRequest tab_history_lookup_request = 29;
+    TabHistoryDigest tab_history_digest = 30;
+    TabHistorySyncChunk tab_history_sync_chunk = 31;
+    TabHistoryLookupChunk tab_history_lookup_chunk = 32;
   }
 }
