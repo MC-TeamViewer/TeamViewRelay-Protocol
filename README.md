@@ -61,6 +61,62 @@
   格式 span 分别透传。旧客户端继续读取无格式的 `display_name` / `prefixed_name`。
 - digest 与 entry ETag 使用 SHA-256；完整/增量响应中的所有 chunk 使用同一个固定 `TabHistoryHead`。
 
+## Battle chunk 公开模型与摘要（0.7.1）
+
+0.7.1 统一将公开的 battle chunk 状态表示为结构化条目列表。坐标只出现在 `ref` 中，`data` 不再重复
+`dimension`、`chunkX`、`chunkZ`，也不公开 `dimension|chunkX|chunkZ` 形式的合成 ID：
+
+```json
+[
+  {
+    "ref": {
+      "dimension": "minecraft:overworld",
+      "chunkX": 12,
+      "chunkZ": 34
+    },
+    "data": {
+      "colorRaw": "#ff0000",
+      "colorMode": "raw_observed",
+      "mode": "simmc"
+    }
+  }
+]
+```
+
+实现内部可以用合成字符串或结构体作为索引，但 snapshot、patch、管理 API 和 0.7.1 摘要必须使用
+`{ref,data}`，不得把内部索引暴露为公开合同。ProtoBuf wire 消息原本已经使用
+`BattleChunkRef + BattleChunkValue`，因此 0.7.1 不增加、删除或重编号字段。
+
+`Digest.battle_chunks` 按连接协商出的协议版本选择合同：
+
+- `< 0.7.1` 使用旧合同：按 `dimension|chunkX|chunkZ` 排序，每行是
+  `canonicalJson(key) + ":" + canonicalJson(flattenedValue) + "\n"`。`flattenedValue` 必须包含
+  `dimension`、`chunkX`、`chunkZ` 和业务字段。这保持与 0.7.0 Mod 及旧 Python Backend 一致。
+- `>= 0.7.1` 使用新合同：按 `(dimension, chunkX, chunkZ)` 排序，每行只写
+  `canonicalJson({"ref":ref,"data":data}) + "\n"`，不添加合成 key 前缀。
+- 两种合同都对完整字节串计算 SHA-1，使用小写十六进制的前 16 位。空集合摘要为
+  `da39a3ee5e6b4b0d`。
+
+这里的 `canonicalJson` 递归按 JSON object key 的 Unicode 字典序排列；数组保持顺序；字符串使用标准
+JSON 转义；null 字段先删除。Battle chunk 摘要不包含 `observedAt`、`positionSampledAt`、
+`alignmentSource`、`reporterId`。缺失的 `colorMode` 按 `raw_observed` 参与摘要，以兼容旧数据。
+
+固定测试向量如下（`roomCode` 为 `default`）：
+
+```json
+{
+  "ref": {"dimension":"minecraft:overworld","chunkX":1,"chunkZ":2},
+  "data": {"colorRaw":"#112233","colorMode":"raw_observed","mode":"simmc","roomCode":"default"}
+}
+```
+
+- 0.7.0 官方旧合同：`fccc7d081d015324`
+- 0.7.0 Rust 历史缺陷投影（仅用于新 Mod 兼容旧服务端）：`9cecf13aa4592a1c`
+- 0.7.1 `{ref,data}` 合同：`31c63cd6e92bbc39`
+
+0.7.0 Rust 历史缺陷会从 `flattenedValue` 漏掉三个坐标字段。服务端不得继续生成该摘要；0.7.1 Mod
+连接 0.7.0 服务端时可以同时接受官方旧合同和这个已知缺陷值，避免无休止全量重同步。
+
 ## 给开发者的约束
 
 - 不要在消费仓库中复制、重建或手改 `.proto` 副本。

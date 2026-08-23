@@ -389,6 +389,9 @@ message BattleChunkCoord {
 }
 
 message BattleChunkRef {
+  // Stable structured identity for a battle chunk. Consumers may derive a
+  // private lookup key from these fields, but must not expose that synthetic
+  // key as part of snapshots, patches, APIs, or protocol 0.7.1 digests.
   string dimension = 1;
   BattleChunkCoord coord = 2;
 }
@@ -409,6 +412,8 @@ message BattleChunkValue {
 }
 
 message BattleChunkEntry {
+  // Public battle-chunk state is represented as { ref, data }. Identity
+  // fields belong only to ref and are not duplicated inside data.
   BattleChunkRef ref = 1;
   BattleChunkValue data = 2;
 }
@@ -732,6 +737,10 @@ message Digest {
   string players = 1;
   string entities = 2;
   string waypoints = 3;
+  // The battle-chunk digest contract is selected by the negotiated protocol
+  // version. Before 0.7.1 it uses the legacy keyed projection. Starting with
+  // 0.7.1 it hashes sorted {ref,data} entries without a synthetic key prefix.
+  // See README.md for the canonicalization rules and compatibility vectors.
   optional string battle_chunks = 4;
   optional string last_seen_players = 5;
 }
