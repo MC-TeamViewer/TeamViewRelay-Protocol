@@ -29,6 +29,82 @@ enum ExternalSourceHealth {
   EXTERNAL_SOURCE_HEALTH_UNAVAILABLE = 4;
 }
 
+enum ExternalDataScope {
+  EXTERNAL_DATA_SCOPE_UNSPECIFIED = 0;
+  EXTERNAL_DATA_SCOPE_POSITIONS = 1;
+  EXTERNAL_DATA_SCOPE_ONLINE_ROSTER = 2;
+  EXTERNAL_DATA_SCOPE_PLAYER_DIRECTORY = 3;
+  EXTERNAL_DATA_SCOPE_RELATIONSHIP_GRAPH = 4;
+}
+
+enum DatasetCoverage {
+  DATASET_COVERAGE_UNSPECIFIED = 0;
+  DATASET_COVERAGE_PARTIAL = 1;
+  DATASET_COVERAGE_COMPLETE = 2;
+}
+
+enum DatasetHealth {
+  DATASET_HEALTH_UNSPECIFIED = 0;
+  DATASET_HEALTH_STARTING = 1;
+  DATASET_HEALTH_HEALTHY = 2;
+  DATASET_HEALTH_DEGRADED = 3;
+  DATASET_HEALTH_UNAVAILABLE = 4;
+}
+
+enum AffiliationKind {
+  AFFILIATION_KIND_UNSPECIFIED = 0;
+  AFFILIATION_KIND_TOWN = 1;
+  AFFILIATION_KIND_NATION = 2;
+  AFFILIATION_KIND_OTHER = 3;
+}
+
+enum AffiliationRelationKind {
+  AFFILIATION_RELATION_KIND_UNSPECIFIED = 0;
+  AFFILIATION_RELATION_KIND_ALLY = 1;
+  AFFILIATION_RELATION_KIND_HOSTILE = 2;
+}
+
+enum PlayerRelationKind {
+  PLAYER_RELATION_KIND_UNSPECIFIED = 0;
+  PLAYER_RELATION_KIND_FRIENDLY = 1;
+  PLAYER_RELATION_KIND_NEUTRAL = 2;
+  PLAYER_RELATION_KIND_HOSTILE = 3;
+  PLAYER_RELATION_KIND_CONFLICT = 4;
+  PLAYER_RELATION_KIND_UNKNOWN = 5;
+}
+
+enum ExternalDatasetPublishErrorCode {
+  EXTERNAL_DATASET_PUBLISH_ERROR_CODE_UNSPECIFIED = 0;
+  EXTERNAL_DATASET_PUBLISH_ERROR_CODE_INVALID_DATASET = 1;
+  EXTERNAL_DATASET_PUBLISH_ERROR_CODE_UNSUPPORTED_FORMAT = 2;
+  EXTERNAL_DATASET_PUBLISH_ERROR_CODE_LIMIT_EXCEEDED = 3;
+  EXTERNAL_DATASET_PUBLISH_ERROR_CODE_REVISION_CONFLICT = 4;
+  EXTERNAL_DATASET_PUBLISH_ERROR_CODE_FORBIDDEN = 5;
+  EXTERNAL_DATASET_PUBLISH_ERROR_CODE_INTERNAL = 6;
+}
+
+enum RelationshipQueryErrorCode {
+  RELATIONSHIP_QUERY_ERROR_CODE_UNSPECIFIED = 0;
+  RELATIONSHIP_QUERY_ERROR_CODE_INVALID_REQUEST = 1;
+  RELATIONSHIP_QUERY_ERROR_CODE_TOO_MANY_SELECTORS = 2;
+  RELATIONSHIP_QUERY_ERROR_CODE_NOT_FOUND = 3;
+  RELATIONSHIP_QUERY_ERROR_CODE_AMBIGUOUS = 4;
+  RELATIONSHIP_QUERY_ERROR_CODE_UNSUPPORTED = 5;
+  RELATIONSHIP_QUERY_ERROR_CODE_INTERNAL = 6;
+}
+
+enum ReportScope {
+  REPORT_SCOPE_UNSPECIFIED = 0;
+  REPORT_SCOPE_POSITIONS = 1;
+  REPORT_SCOPE_TAB = 2;
+}
+
+enum ReportRecommendationMode {
+  REPORT_RECOMMENDATION_MODE_UNSPECIFIED = 0;
+  REPORT_RECOMMENDATION_MODE_REPORT = 1;
+  REPORT_RECOMMENDATION_MODE_SUPPRESS = 2;
+}
+
 message ExternalSourceStatus {
   ExternalSourceHealth health = 1;
   optional string failure_code = 2;
@@ -81,6 +157,207 @@ message TabPlayerEntry {
   optional FormattedText formatted_display_name = 9;
   optional FormattedText formatted_scoreboard_prefix = 10;
   optional FormattedText formatted_scoreboard_suffix = 11;
+}
+
+// Identifies a source-owned dataset within a Minecraft realm. The backend
+// treats format as opaque and delegates format-specific parsing to sources.
+message ExternalDatasetDescriptor {
+  string realm_id = 1;
+  string dataset_id = 2;
+  string format = 3;
+  repeated ExternalDataScope scopes = 4;
+  DatasetCoverage coverage = 5;
+  uint32 stale_after_seconds = 6;
+}
+
+message ExternalSourceCapabilities {
+  repeated ExternalDatasetDescriptor datasets = 1;
+  uint32 max_chunk_entries = 2;
+  uint32 max_chunk_bytes = 3;
+  bool supports_snapshot = 4;
+  bool supports_patch = 5;
+}
+
+message ExternalDatasetStatus {
+  ExternalDatasetDescriptor descriptor = 1;
+  DatasetHealth health = 2;
+  int64 observed_at_utc_ms = 3;
+  optional string failure_code = 4;
+  optional string failure_detail = 5;
+}
+
+message PlayerIdentityRecord {
+  // Stable source identity. UUID-backed sources should use normalized UUID.
+  string player_id = 1;
+  optional string uuid = 2;
+  string name = 3;
+  repeated string aliases = 4;
+  repeated string affiliation_ids = 5;
+  optional TabPlayerEntry compatibility_tab_entry = 6;
+}
+
+message AffiliationGroup {
+  string affiliation_id = 1;
+  AffiliationKind kind = 2;
+  string name = 3;
+  optional string parent_affiliation_id = 4;
+  optional fixed32 color_rgb = 5;
+  map<string, string> attributes = 6;
+}
+
+message AffiliationEdge {
+  string from_affiliation_id = 1;
+  string to_affiliation_id = 2;
+  AffiliationRelationKind relation = 3;
+}
+
+message RelationshipGraphHead {
+  string revision = 1;
+  bytes digest_sha256 = 2;
+  uint32 player_count = 3;
+  uint32 affiliation_count = 4;
+  uint32 edge_count = 5;
+  int64 generated_at_utc_ms = 6;
+}
+
+message RelationshipGraphSnapshotChunk {
+  RelationshipGraphHead head = 1;
+  repeated PlayerIdentityRecord players = 2;
+  repeated AffiliationGroup affiliations = 3;
+  repeated AffiliationEdge edges = 4;
+  uint32 chunk_index = 5;
+  uint32 chunk_count = 6;
+  bool final = 7;
+}
+
+message RelationshipGraphPatch {
+  string base_revision = 1;
+  RelationshipGraphHead head = 2;
+  repeated PlayerIdentityRecord upsert_players = 3;
+  repeated string delete_player_ids = 4;
+  repeated AffiliationGroup upsert_affiliations = 5;
+  repeated string delete_affiliation_ids = 6;
+  repeated AffiliationEdge upsert_edges = 7;
+  repeated AffiliationEdge delete_edges = 8;
+}
+
+message ExternalDatasetPublish {
+  string request_id = 1;
+  ExternalDatasetDescriptor descriptor = 2;
+  oneof update {
+    ExternalDatasetStatus status = 10;
+    RelationshipGraphSnapshotChunk relationship_snapshot_chunk = 11;
+    RelationshipGraphPatch relationship_patch = 12;
+  }
+}
+
+message ExternalDatasetPublishAck {
+  string request_id = 1;
+  string dataset_id = 2;
+  bool accepted = 3;
+  optional string accepted_revision = 4;
+  optional ExternalDatasetPublishErrorCode error_code = 5;
+  optional string error_detail = 6;
+}
+
+message PlayerSelector {
+  oneof selector {
+    string player_id = 1;
+    string uuid = 2;
+    // Server matching is trim + Unicode NFKC + case-fold.
+    string name = 3;
+  }
+}
+
+message RelationshipQueryCapabilities {
+  bool supported = 1;
+  uint32 max_selectors = 2;
+  uint32 default_chunk_entries = 3;
+  uint32 max_chunk_entries = 4;
+  uint32 max_chunk_bytes = 5;
+  repeated PlayerRelationKind relation_kinds = 6;
+}
+
+message PlayerDirectoryEntry {
+  PlayerIdentityRecord player = 1;
+  repeated AffiliationGroup affiliations = 2;
+  string dataset_id = 3;
+  int64 observed_at_utc_ms = 4;
+  bool stale = 5;
+}
+
+message PlayerDirectoryLookupRequest {
+  string request_id = 1;
+  repeated PlayerSelector selectors = 2;
+  optional uint32 max_chunk_entries = 3;
+  optional string dataset_id = 4;
+}
+
+message PlayerDirectoryLookupResult {
+  uint32 selector_index = 1;
+  repeated PlayerDirectoryEntry entries = 2;
+  optional RelationshipQueryErrorCode error_code = 3;
+}
+
+message PlayerDirectoryLookupChunk {
+  string request_id = 1;
+  repeated PlayerDirectoryLookupResult results = 2;
+  uint32 chunk_index = 3;
+  uint32 chunk_count = 4;
+  bool final = 5;
+  optional RelationshipQueryErrorCode error_code = 6;
+  optional string error_detail = 7;
+}
+
+message PlayerRelationEvidence {
+  PlayerRelationKind relation = 1;
+  string source_affiliation_id = 2;
+  string target_affiliation_id = 3;
+  optional AffiliationRelationKind affiliation_relation = 4;
+  string reason = 5;
+}
+
+message PlayerRelationResult {
+  PlayerDirectoryEntry target = 1;
+  PlayerRelationKind relation = 2;
+  repeated PlayerRelationEvidence evidence = 3;
+}
+
+message PlayerRelationQueryRequest {
+  string request_id = 1;
+  PlayerSelector subject = 2;
+  // Empty means all directory players in the selected dataset.
+  repeated PlayerSelector targets = 3;
+  repeated PlayerRelationKind include_relations = 4;
+  optional uint32 max_chunk_entries = 5;
+  optional string dataset_id = 6;
+}
+
+message PlayerRelationQueryChunk {
+  string request_id = 1;
+  repeated PlayerDirectoryEntry subjects = 2;
+  repeated PlayerRelationResult results = 3;
+  uint32 chunk_index = 4;
+  uint32 chunk_count = 5;
+  bool final = 6;
+  optional RelationshipQueryErrorCode error_code = 7;
+  optional string error_detail = 8;
+}
+
+message ReportRecommendation {
+  ReportScope scope = 1;
+  ReportRecommendationMode mode = 2;
+  string reason = 3;
+  optional string replacement_dataset_id = 4;
+}
+
+message PlayerReportPolicy {
+  repeated ReportRecommendation recommendations = 1;
+  int64 generated_at_utc_ms = 2;
+}
+
+message PlayerReportPolicyUpdate {
+  PlayerReportPolicy policy = 1;
 }
 
 // History synchronization is chunked. Limits in capabilities are per message,
@@ -445,6 +722,7 @@ message PlayerHandshakeRequest {
   optional string client_display_name = 10;
   // Coordinate quantization step in blocks. Omit for continuous/unknown data.
   optional double position_resolution = 11;
+  optional ExternalSourceCapabilities external_source_capabilities = 12;
 }
 
 message WebMapHandshakeRequest {
@@ -640,6 +918,8 @@ message HandshakeAck {
   optional int32 battle_chunk_timeout_sec = 14;
   optional ClientRole accepted_client_role = 15;
   optional TabHistoryCapabilities tab_history = 16;
+  optional RelationshipQueryCapabilities relationship_query = 17;
+  optional PlayerReportPolicy report_policy = 18;
 }
 
 message WebMapPlayerMarkAckDetail {
@@ -804,5 +1084,12 @@ message WireEnvelope {
     TabHistoryDigest tab_history_digest = 30;
     TabHistorySyncChunk tab_history_sync_chunk = 31;
     TabHistoryLookupChunk tab_history_lookup_chunk = 32;
+    ExternalDatasetPublish external_dataset_publish = 33;
+    ExternalDatasetPublishAck external_dataset_publish_ack = 34;
+    PlayerDirectoryLookupRequest player_directory_lookup_request = 35;
+    PlayerDirectoryLookupChunk player_directory_lookup_chunk = 36;
+    PlayerRelationQueryRequest player_relation_query_request = 37;
+    PlayerRelationQueryChunk player_relation_query_chunk = 38;
+    PlayerReportPolicyUpdate player_report_policy_update = 39;
   }
 }

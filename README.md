@@ -117,6 +117,22 @@ JSON 转义；null 字段先删除。Battle chunk 摘要不包含 `observedAt`�
 0.7.0 Rust 历史缺陷会从 `flattenedValue` 漏掉三个坐标字段。服务端不得继续生成该摘要；0.7.1 Mod
 连接 0.7.0 服务端时可以同时接受官方旧合同和这个已知缺陷值，避免无休止全量重同步。
 
+## 外部目录与关系查询（0.8.0）
+
+0.8.0 允许外部来源发布完整玩家目录、组织节点和组织关系边。关系图不进入实时 `SnapshotFull`，而是通过
+独立查询消息按需读取，避免把玩家关系展开为 O(n²) 的玩家对。
+
+- `ExternalSourceCapabilities` 在来源握手时声明数据集格式、覆盖范围和 stale 阈值。
+- `ExternalDatasetPublish` 分块发布关系快照或 patch；完整目录与实时在线 Tab 是不同数据集。
+- `PlayerDirectoryLookupRequest` 支持 UUID、稳定 player ID 和名字查询；名字可以返回多个同名玩家。
+- `PlayerRelationQueryRequest` 既可查询指定目标，也可在目标为空时筛选当前玩家的全部关系。
+- `PlayerReportPolicy` 是服务端建议，不是强制命令。只有健康且完整的外部在线目录才能建议抑制 Tab；
+  位置信息默认继续上报。
+- 数据过期后仍可查询，但响应必须设置 `stale`，由客户端决定如何展示。
+
+`teamviewer.v1` 包名保持不变，0.8.0 只追加字段和消息。0.7.1 及更早的客户端会忽略新增字段，继续使用
+实时 Tab、Tab 历史和本地手工关系标记。
+
 ## 给开发者的约束
 
 - 不要在消费仓库中复制、重建或手改 `.proto` 副本。
