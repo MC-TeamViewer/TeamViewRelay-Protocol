@@ -110,7 +110,7 @@ JSON 转义；null 字段先删除。Battle chunk 摘要不包含 `observedAt`�
 }
 ```
 
-- 0.7.0 官方旧合同：`fccc7d081d015324`
+- 0.7.0 官方旧合同：`d6fccb4a1bd18438`
 - 0.7.0 Rust 历史缺陷投影（仅用于新 Mod 兼容旧服务端）：`9cecf13aa4592a1c`
 - 0.7.1 `{ref,data}` 合同：`31c63cd6e92bbc39`
 
