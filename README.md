@@ -133,6 +133,74 @@ JSON 转义；null 字段先删除。Battle chunk 摘要不包含 `observedAt`�
 `teamviewer.v1` 包名保持不变，0.8.0 只追加字段和消息。0.7.1 及更早的客户端会忽略新增字段，继续使用
 实时 Tab、Tab 历史和本地手工关系标记。
 
+## 不可靠通道泛化（0.9.0）
+
+0.9.0 把 0.8.1 引入的 `WebMapHandshakeRequest.accepts_unreliable_positions` 布尔声明泛化为通道列表：
+
+- 新增 `enum UnreliableChannel`（`UNRELIABLE_CHANNEL_MOVEMENT = 1` 起，后续按需扩枚举）；
+- `WebMapHandshakeRequest.accepts_channels`（`repeated UnreliableChannel`，字段号 6）声明客户端可经
+  不可靠 datagram 消费的通道；服务端必须忽略未知枚举值（proto3 保留为 unknown fields）；
+- 旧字段 `accepts_unreliable_positions`（字段号 5）标记 `deprecated`：`true` 语义等价于
+  `accepts_channels = [UNRELIABLE_CHANNEL_MOVEMENT]`，服务端以此映射兼容 0.8.1 客户端。
+
+本版本为纯增量：0.8.1 客户端/服务端互操作行为不变。
+
+## 传输门约定
+
+TeamViewRelay 服务端并行开放多扇“传输门”，所有门共享同一套应用层（`WireEnvelope`）语义，仅线路封装不同。
+下列约定是各门实现的共同合同，任何一端的实现副本都不得漂移；变更必须先改本节再改代码。
+
+### 门与端口
+
+| 门 | 端口 | 客户端 | 会话识别 |
+| --- | --- | --- | --- |
+| WebSocket | `8765/tcp`（`/ws`） | 浏览器脚本、Java mod | URL path + 握手消息 |
+| WebTransport | `8766/udp`（`/web-map/wt`） | 浏览器脚本 | URL path + 握手消息 |
+| 裸 QUIC | `8767/udp` | Java mod | 无 path，由首个握手消息的通道/载荷类型自识别 |
+
+### 流分帧（各门可靠流通道通用）
+
+- 帧格式为 `[varint 长度][payload]`，varint 采用 LEB128（与 protobuf 同款）；长度只计 payload。
+- 帧上限 8 MiB（后续启用压缩的协议版本中，上限以解压后大小计）；帧头最长 4 字节。
+- 非法帧头（varint 超 4 字节或长度越限）必须显式断开连接，不得静默等待或丢弃。
+- 历史：后端 `1.2.0-alpha.4` 及更早使用 4 字节大端长度前缀，该格式已废弃。
+- WebSocket 门不使用本分帧：WS 帧自带消息边界，应用消息整帧直传。
+
+### datagram 通道（movement 位置批等不可靠载荷）
+
+- 自后端 `1.2.0-alpha.5` 起，全协议版本 datagram 一律**无长度前缀**：datagram 自带报文边界。
+- plain 版本：payload 即裸 protobuf `WireEnvelope`。
+- 历史：`1.2.0-alpha.4` 及更早的 `[4 字节大端长度 + envelope]` datagram 格式已废弃。
+- datagram 为尽力投递：载荷必须自包含、可独立解析，丢失由下一 tick 或低频保底全量自愈。
+
+### 握手与认证
+
+- 连接建立后 10 秒内，可靠流上的首帧必须是合法握手消息，否则服务端断开连接。这是应用层策略，
+  适用于所有门（含裸 QUIC 无 path 的自识别场景）。
+
+### 压缩与版本协商命名（预留给 0.9.x 压缩版本）
+
+| 协议版本 | WS 子协议 | WT protocols | QUIC ALPN |
+| --- | --- | --- | --- |
+| plain | `teamviewrelay.plain.v1` | `teamviewrelay/v1` | `teamviewrelay/v1` |
+| +zstd | `teamviewrelay.zstd.v1` | `teamviewrelay/v1+zstd` | `teamviewrelay/v1+zstd` |
+| +zstd-dict | `teamviewrelay.zstd-dict.v1` | `teamviewrelay/v1+zstd-dict` | `teamviewrelay/v1+zstd-dict` |
+
+- 客户端按偏好序提供候选，服务端选定其一并在门原生协商载体（WS 101 回显 / WT extended CONNECT
+  响应 / TLS ALPN）中回执；协商全程零额外 RTT，压缩不在 protobuf 层协商。
+- 裸 QUIC 门 ALPN 未匹配任何候选时握手必须失败。
+
+### door-control 流（预留）
+
+压缩版本启用后，门适配层可使用**各一条**额外 QUIC/WT 单向流（服务端→客户端、客户端→服务端）
+承载门级控制帧（如 zstd 字典下发 `dict-offer(ID+内容)` 与回执 `dict-ready(ID)`）：
+
+- door-control 流**不是**应用层信道：绝不允许承载 `WireEnvelope`，应用层与会话处理器对它无感知；
+- door-control 流使用与流通道相同的 `[varint][payload]` 分帧；帧类型与编码随压缩版本在
+  `teamviewer.proto` 中定稿；
+- 字典等控制数据的因果序依赖可靠有序流：服务端仅在收到 `dict-ready(ID)` 后才用 ID 对应字典
+  压缩 datagram，保证字典字节先于使用它的数据过线。
+
 ## 给开发者的约束
 
 - 不要在消费仓库中复制、重建或手改 `.proto` 副本。

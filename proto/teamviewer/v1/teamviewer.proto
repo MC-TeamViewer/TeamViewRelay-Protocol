@@ -725,16 +725,30 @@ message PlayerHandshakeRequest {
   optional ExternalSourceCapabilities external_source_capabilities = 12;
 }
 
+// Channels a WebMap client can consume over unreliable datagrams. The set is
+// open: future protocol versions add values, and servers must ignore unknown
+// ones (proto3 retains them as unknown fields).
+enum UnreliableChannel {
+  UNRELIABLE_CHANNEL_UNSPECIFIED = 0;
+  // Per-tick player position upserts (the original 0.8.1 unreliable payload).
+  UNRELIABLE_CHANNEL_MOVEMENT = 1;
+}
+
 message WebMapHandshakeRequest {
   string network_protocol_version = 1;
   string minimum_compatible_network_protocol_version = 2;
   string local_program_version = 3;
   optional string room_code = 4;
-  // Client can consume player position upserts delivered over unreliable
-  // WebTransport datagrams. Servers may then strip per-tick position fields
-  // from reliable patches for this session. Additive in 0.8.1: servers that
-  // predate this field ignore it and keep sending full reliable patches.
-  optional bool accepts_unreliable_positions = 5;
+  // Deprecated in 0.9.0: superseded by accepts_channels. A value of true is
+  // semantically equivalent to accepts_channels = [UNRELIABLE_CHANNEL_MOVEMENT];
+  // servers negotiate with old clients through this mapping.
+  optional bool accepts_unreliable_positions = 5 [deprecated = true];
+  // Channels the client can consume over unreliable datagrams. Servers may
+  // then strip the corresponding per-tick fields from reliable patches for
+  // this session. Additive in 0.9.0: servers that predate this field ignore
+  // it; clients that predate it declare the movement channel through the
+  // deprecated boolean above instead.
+  repeated UnreliableChannel accepts_channels = 6;
 }
 
 message AdminHandshakeRequest {
