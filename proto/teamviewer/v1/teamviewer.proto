@@ -730,6 +730,11 @@ message WebMapHandshakeRequest {
   string minimum_compatible_network_protocol_version = 2;
   string local_program_version = 3;
   optional string room_code = 4;
+  // Client can consume player position upserts delivered over unreliable
+  // WebTransport datagrams. Servers may then strip per-tick position fields
+  // from reliable patches for this session. Additive in 0.8.1: servers that
+  // predate this field ignore it and keep sending full reliable patches.
+  optional bool accepts_unreliable_positions = 5;
 }
 
 message AdminHandshakeRequest {
