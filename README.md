@@ -145,6 +145,15 @@ JSON 转义；null 字段先删除。Battle chunk 摘要不包含 `observedAt`�
 
 本版本为纯增量：0.8.1 客户端/服务端互操作行为不变。
 
+### 0.9.0-alpha 内的发布记录
+
+- **0.8.1 tag 撤销重发**：原 tag `proto/v0.8.1` 忘加 alpha 后缀，已从本地与远端撤销，
+  原地（同一提交 f9060f4，树内容一字不改）重发为 `proto/v0.8.1-alpha.1`。协议版本号
+  0.8.1 本身继续有效，只修正发布属性。
+- **0.9.0-alpha.4 传输层/应用层分层**：`DoorControlFrame` 系消息从 `teamviewer.proto`
+  迁出至 `teamviewer/door/v1/door.proto`（字段号逐一不变，线上零变化），并新增
+  `BulkTransferStart` 与 bulk 传输通道约定；door-control 流改为全部压缩套常开。
+
 ## 传输门约定
 
 TeamViewRelay 服务端并行开放多扇“传输门”，所有门共享同一套应用层（`WireEnvelope`）语义，仅线路封装不同。
@@ -201,23 +210,33 @@ TeamViewRelay 服务端并行开放多扇“传输门”，所有门共享同一
   fzstd 仅解压；客户端不得对上行启用压缩——服务端一律按 plain 解读，
   压缩字节过不了 10 秒首帧握手或 envelope 解码。
 
-### door-control 流（0.9.0-alpha.2 定稿）
+### 传输层/应用层分层与 door-control 流（0.9.0-alpha.4 分层，0.9.0-alpha.2 定稿语义）
 
-压缩版本（`+zstd`/`+zstd-dict`）下，门适配层使用**各一条**额外 QUIC/WT 单向流承载门级
-控制帧（`teamviewer.proto` 中的 `DoorControlFrame`，zstd 字典下发与回执）：
+门级控制帧自 0.9.0-alpha.4 起独立在传输层协议文件 `teamviewer/door/v1/door.proto`
+（package `teamviewer.door.v1`，含 `DoorControlFrame`），应用层文件
+`teamviewer/v1/teamviewer.proto` 只描述 `WireEnvelope` 承载的应用层消息。
+迁移保持字段号逐一不变，线上字节零变化（proto package 改名对 wire 不可见）。
 
-- door-control 流**不是**应用层信道：绝不允许承载 `WireEnvelope`，应用层与会话处理器
-  对它无感知；
+QUIC/WT 门适配层在**全部压缩套**（plain/`+zstd`/`+zstd-dict`）常开**各一条**
+额外单向流承载门级控制帧（空闲零开销；字典载荷只在 `+zstd-dict` 套出现）：
+
+- 分层铁律：door-control 流**不是**应用层信道，绝不允许承载 `WireEnvelope`；
+  应用流也绝不承载 `DoorControlFrame`。两类载荷都是 protobuf，跨层混用时首字段
+  wire type 必然冲突（`WireEnvelope.channel` 是 varint，`DoorControlFrame.payload`
+  是 length-delimited），解析当场报错；解析失败即协议违规，必须显式断开连接，
+  不得静默等待或丢弃（`DoorControlFrame` 内未知 oneof 成员仍前向兼容容忍）；
 - 流识别按开启序约定：客户端第 1 条双向流 = 应用层上行；服务端第 1 条单向流 = 应用层
   下行；服务端第 2 条单向流 = door-control 下行（服务端→客户端）；客户端第 1 条单向流 =
-  door-control 上行（客户端→服务端）；
+  door-control 上行（客户端→服务端）；**合同外流（客户端第 2 条起双向流/单向流）一律
+  违规断连**；
 - door-control 流使用与流通道相同的 `[varint][payload]` 分帧，payload 为序列化的
-  `DoorControlFrame`；
+  `DoorControlFrame`；WS 门（无独立传输流语义）不涉及门控流；
 - **datagram 字典模式（`+zstd-dict` 套）**：
   - 服务端用近期 movement 批训练字典（推荐 4096 字节；接收端应拒绝异常超大内容，建议
     上限 16 KiB），经 door-control 下行流发送 `DoorControlFrame{dict_offer: {dictionary_id,
     content}}`；`dictionary_id` 为连接内不透明的短标识（建议内容哈希前缀），字典内容按
-    连接独立，**不得跨连接共享或缓存**；
+    连接独立，**不得跨连接共享或缓存**；`content` 是不透明 zstd 训练字节（压缩状态），
+    外层帧本身是标准 protobuf；
   - 客户端完整接收并安装字典后，经 door-control 上行流回 `DoorControlFrame{dict_ready:
     {dictionary_id}}`；
   - 服务端仅在收到 `dict-ready(ID)` 后才用该字典压缩 datagram（激活）；激活前按独立
@@ -229,8 +248,24 @@ TeamViewRelay 服务端并行开放多扇“传输门”，所有门共享同一
   - 重训设最小间隔（建议 ≥60 秒）加玩家集变化阈值，防重训风暴；
   - 唯一理论竞态是客户端 door-control 安装任务滞后于 datagram 接收：zstd 字典不匹配会
     **响亮报错**（非静默错位），按普通丢包丢帧即可——movement 下一 tick 自愈 + 低频保底
-    全量刷新兜底，代价与 UDP 丢包同级；
-  - `plain`/`+zstd` 套与 WS 门（无 datagram）不使用 door-control 流，两端都不得开启。
+    全量刷新兜底，代价与 UDP 丢包同级。
+
+### bulk 传输通道（0.9.0-alpha.4 引入）
+
+战区地图等大内容（10 MiB 级）走服务端**第 3 条起**的专用单向流，与应用下行流、
+door-control 流互不混用，实现"大内容不阻塞小消息"的传输层分层：
+
+- 服务端先经 door-control 下行流发送 `DoorControlFrame{bulk_transfer_start:
+  {transfer_id, total_len, content_type}}` 通告，再开启 bulk 流；
+- bulk 流自标识：载荷以 `[varint len][transfer_id UTF-8]` 前缀开头，其后是 `total_len`
+  字节的原始内容（不做 protobuf 封装，零逐块开销）。QUIC 不保证跨流顺序，接收端按
+  `transfer_id` 把流匹配到通告：先于通告到达的字节进有界缓冲（建议上限 4 MiB），
+  超上限或超时仍无匹配通告 = 协议违规断连；
+- **低优先级是写方约定而非传输原语**（QUIC 无内建流优先级）：发送端小块写入
+  （每次 ≤64 KiB 即让出），可靠应用流自然交错；**不得按已知链路预算调参**——
+  拥塞控制自行探测路径；
+- 完整性与验收由接收方核对 `total_len` 与内容自校验（如内容图案 checksum）完成；
+  bulk 传输失败不拖垮连接，应用层流与 datagram 照常。
 
 ## 给开发者的约束
 

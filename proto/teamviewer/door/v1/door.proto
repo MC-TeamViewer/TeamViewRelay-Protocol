@@ -1,0 +1,84 @@
+// TeamViewRelay 传输门控制协议（door / transport layer）。
+//
+// 本文件承载门适配层（QUIC / WebTransport 传输门）私有的控制帧，独立于
+// 应用层协议文件 `teamviewer/v1/teamviewer.proto`（0.9.0-alpha.4 起分层）：
+// 应用层只认 `WireEnvelope`，传输层只认 `DoorControlFrame`，两者互不可见。
+//
+// 传输层契约（违反即协议违规，必须显式断开连接，不得静默等待或丢弃）：
+// - 门控流绝不承载 `WireEnvelope`；应用流绝不承载 `DoorControlFrame`。
+//   两类载荷都是 protobuf，跨层混用时首字段 wire type 必然冲突
+//   （`WireEnvelope.channel` 是 varint，`DoorControlFrame.payload` 是
+//   length-delimited），解析当场报错——这是兜底防线，不是唯一防线。
+// - 门控流在 QUIC/WT 门的**全部压缩套**（plain/+zstd/+zstd-dict）常开，
+//   空闲零开销；字典协商载荷只在 `+zstd-dict` 套出现。
+// - 流识别按开启序（同一连接内）：
+//     客户端第 1 条双向流 = 应用层上行；
+//     服务端第 1 条单向流 = 应用层下行；
+//     服务端第 2 条单向流 = 门控下行（服务端→客户端）；
+//     客户端第 1 条单向流 = 门控上行（客户端→服务端）；
+//     服务端第 3 条起单向流 = bulk 传输流（见 BulkTransferStart）。
+//   合同外流（第 2 条起双向流、第 2 条起客户端单向流）一律违规断连。
+// - 门控流使用与应用流相同的 `[varint 长度][payload]` 分帧，一帧一条
+//   `DoorControlFrame`。
+//
+// 字典内容设计说明：`DatagramDictOffer.content` 是不透明 zstd 训练字节
+// （压缩状态，不是协议消息），外层帧本身是标准 protobuf——protobuf 负责分帧
+// 与元数据（dictionary_id），不解释内容。
+
+syntax = "proto3";
+
+package teamviewer.door.v1;
+
+option java_multiple_files = true;
+option java_outer_classname = "DoorProto";
+option java_package = "fun.prof_chen.teamviewer.main_code.network.proto.door";
+
+// Offer of a trained zstd dictionary for datagram compression under the
+// `+zstd-dict` suite. Sent by the server on its door-control stream.
+// `content` is the raw dictionary (recommended 4096 bytes; receivers should
+// reject implausibly large content, e.g. above 16 KiB). `dictionary_id` is
+// an opaque, connection-scoped short identifier (suggested: content-hash
+// prefix). Dictionaries are per-connection state and must never be shared
+// or cached across connections.
+message DatagramDictOffer {
+  string dictionary_id = 1;
+  bytes content = 2;
+}
+
+// Client acknowledgement that a offered dictionary was fully received and
+// installed. Sent by the client on its door-control stream. The server
+// activates the dictionary for outgoing datagrams only after this arrives;
+// because both control streams are reliable and ordered, the dictionary
+// bytes always reach the client before any datagram compressed with it.
+message DatagramDictReady {
+  string dictionary_id = 1;
+}
+
+// Announcement of a server→client bulk transfer on a dedicated unidirectional
+// stream (server's 3rd-or-later uni stream). Sent by the server on its
+// door-control stream BEFORE (or concurrently with) the bulk stream's first
+// bytes; QUIC does not order across streams, so the bulk stream is
+// self-identifying: its payload starts with `[varint len][transfer_id
+// UTF-8]`, followed by `total_len` raw content bytes. Receivers match
+// streams to announcements by `transfer_id`; a bulk stream that never gets
+// a matching announcement (buffer over its cap or an announcement timeout)
+// is a protocol violation.
+//
+// Bulk content is low-priority by convention: senders write in small chunks
+// (≤64 KiB per write) so reliable app streams interleave naturally, and
+// must never tune transport parameters to a known link budget — congestion
+// control discovers the path on its own.
+message BulkTransferStart {
+  string transfer_id = 1;
+  uint64 total_len = 2;
+  string content_type = 3;
+}
+
+// Envelope for door-control stream frames; one message per frame.
+message DoorControlFrame {
+  oneof payload {
+    DatagramDictOffer dict_offer = 1;
+    DatagramDictReady dict_ready = 2;
+    BulkTransferStart bulk_transfer_start = 3;
+  }
+}
