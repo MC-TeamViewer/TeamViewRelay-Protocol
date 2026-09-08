@@ -9,8 +9,10 @@
 //   两类载荷都是 protobuf，跨层混用时首字段 wire type 必然冲突
 //   （`WireEnvelope.channel` 是 varint，`DoorControlFrame.payload` 是
 //   length-delimited），解析当场报错——这是兜底防线，不是唯一防线。
-// - 门控流在 QUIC/WT 门的**全部压缩套**（plain/+zstd/+zstd-dict）常开，
-//   空闲零开销；字典协商载荷只在 `+zstd-dict` 套出现。
+// - 门控流在 QUIC/WT 门的**全部压缩套**（plain/+zstd/+zstd-dict）可用；
+//   下行门控流按需实体化（QUIC 流首帧写出才过线，服务端在首帧需要时才
+//   开流，空闲零开销），流序仍恒为服务端第 2 条单向流。字典载荷只在
+//   `+zstd-dict` 套出现。
 // - 流识别按开启序（同一连接内）：
 //     客户端第 1 条双向流 = 应用层上行；
 //     服务端第 1 条单向流 = 应用层下行；

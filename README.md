@@ -217,8 +217,10 @@ TeamViewRelay 服务端并行开放多扇“传输门”，所有门共享同一
 `teamviewer/v1/teamviewer.proto` 只描述 `WireEnvelope` 承载的应用层消息。
 迁移保持字段号逐一不变，线上字节零变化（proto package 改名对 wire 不可见）。
 
-QUIC/WT 门适配层在**全部压缩套**（plain/`+zstd`/`+zstd-dict`）常开**各一条**
-额外单向流承载门级控制帧（空闲零开销；字典载荷只在 `+zstd-dict` 套出现）：
+QUIC/WT 门适配层在**全部压缩套**（plain/`+zstd`/`+zstd-dict`）为门级控制帧
+预留**各一条**额外单向流：下行门控流**按需实体化**（QUIC 流首帧写出才过线，
+服务端在首帧需要时才开流，流序仍恒为服务端第 2 条；空闲零开销；字典载荷只在
+`+zstd-dict` 套出现）：
 
 - 分层铁律：door-control 流**不是**应用层信道，绝不允许承载 `WireEnvelope`；
   应用流也绝不承载 `DoorControlFrame`。两类载荷都是 protobuf，跨层混用时首字段
