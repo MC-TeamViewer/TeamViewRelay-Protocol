@@ -723,6 +723,11 @@ message PlayerHandshakeRequest {
   // Coordinate quantization step in blocks. Omit for continuous/unknown data.
   optional double position_resolution = 11;
   optional ExternalSourceCapabilities external_source_capabilities = 12;
+  // 0.9.0-alpha.5:本客户端将经 datagram 上送这些不可靠通道(上行对称化;
+  // 首个合法值 UNRELIABLE_CHANNEL_MOVEMENT = 逐 tick 玩家位置 upsert)。
+  // 服务端在 HandshakeAck.unreliable_channels_accepted 中回执实际启用的
+  // 子集;未回执 = 该链路不支持,客户端全部走可靠流。
+  repeated UnreliableChannel unreliable_channels = 13;
 }
 
 // Channels a WebMap client can consume over unreliable datagrams. The set is
@@ -939,6 +944,9 @@ message HandshakeAck {
   optional TabHistoryCapabilities tab_history = 16;
   optional RelationshipQueryCapabilities relationship_query = 17;
   optional PlayerReportPolicy report_policy = 18;
+  // 0.9.0-alpha.5:自 Player 握手 unreliable_channels 中实际启用的子集
+  // (需会话具备 datagram 能力)。缺省/空 = 未启用,客户端全部走可靠流。
+  repeated UnreliableChannel unreliable_channels_accepted = 19;
 }
 
 message WebMapPlayerMarkAckDetail {

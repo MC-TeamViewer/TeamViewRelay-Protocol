@@ -182,6 +182,13 @@ TeamViewRelay 服务端并行开放多扇“传输门”，所有门共享同一
 - plain 版本：payload 即裸 protobuf `WireEnvelope`。
 - 历史：`1.2.0-alpha.4` 及更早的 `[4 字节大端长度 + envelope]` datagram 格式已废弃。
 - datagram 为尽力投递：载荷必须自包含、可独立解析，丢失由下一 tick 或低频保底全量自愈。
+- **上行对称化（0.9.0-alpha.5）**：Player 通道客户端可在 `PlayerHandshakeRequest.unreliable_channels`
+  （字段 13）声明"我将以 datagram 上送"的通道（首值 `UNRELIABLE_CHANNEL_MOVEMENT` = 逐 tick
+  玩家位置 upsert）；服务端在 `HandshakeAck.unreliable_channels_accepted`（字段 19）回执实际
+  启用子集（需会话具备 datagram 能力），未回执 = 全部走可靠流。上行 datagram 载荷 = 裸
+  `WireEnvelope{PLAYER, PlayerReportBundle}`，**仅 players_patch 有值**（带 submit_player_id），
+  无长度前缀、恒 plain；未声明会话发来的 datagram 直接丢弃（尽力投递语义，不算违规）。
+  丢失零重传：由 digest 核对 + refresh_req + 周期全量自愈。
 
 ### 握手与认证
 
