@@ -1112,3 +1112,41 @@ message WireEnvelope {
     PlayerReportPolicyUpdate player_report_policy_update = 39;
   }
 }
+
+// --- Door-control channel (0.9.0-alpha.2) ---
+//
+// Frames for the transport doors' dedicated control streams (see README
+// "door-control 流"). These never ride the application envelope streams:
+// `DoorControlFrame` is not a `WireEnvelope` payload, and application
+// sessions are unaware of these streams. Each side keeps at most one
+// door-control stream per direction (server→client, client→server), framed
+// with the same `[varint length][payload]` rule as application streams.
+
+// Offer of a trained zstd dictionary for datagram compression under the
+// `+zstd-dict` suite. Sent by the server on its door-control stream.
+// `content` is the raw dictionary (recommended 4096 bytes; receivers should
+// reject implausibly large content, e.g. above 16 KiB). `dictionary_id` is
+// an opaque, connection-scoped short identifier (suggested: content-hash
+// prefix). Dictionaries are per-connection state and must never be shared
+// or cached across connections.
+message DatagramDictOffer {
+  string dictionary_id = 1;
+  bytes content = 2;
+}
+
+// Client acknowledgement that a offered dictionary was fully received and
+// installed. Sent by the client on its door-control stream. The server
+// activates the dictionary for outgoing datagrams only after this arrives;
+// because both control streams are reliable and ordered, the dictionary
+// bytes always reach the client before any datagram compressed with it.
+message DatagramDictReady {
+  string dictionary_id = 1;
+}
+
+// Envelope for door-control stream frames; one message per frame.
+message DoorControlFrame {
+  oneof payload {
+    DatagramDictOffer dict_offer = 1;
+    DatagramDictReady dict_ready = 2;
+  }
+}
