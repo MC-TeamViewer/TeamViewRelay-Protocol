@@ -66,10 +66,13 @@ message DatagramDictReady {
 // a matching announcement (buffer over its cap or an announcement timeout)
 // is a protocol violation.
 //
-// Bulk content is low-priority by convention: senders write in small chunks
-// (≤64 KiB per write) so reliable app streams interleave naturally, and
-// must never tune transport parameters to a known link budget — congestion
-// control discovers the path on its own.
+// Bulk content is low-priority by convention: senders use any local
+// send-priority facility the transport stack offers (quinn `set_priority`:
+// bulk below every default-priority stream), write in small chunks (≤64 KiB
+// per write), and pace by congestion-control feedback (cwnd/RTT) so reliable
+// app streams are never head-of-line blocked behind bulk bytes in the local
+// send queue. Transport parameters must never be tuned to a known link
+// budget — congestion control discovers the path on its own.
 message BulkTransferStart {
   string transfer_id = 1;
   uint64 total_len = 2;
