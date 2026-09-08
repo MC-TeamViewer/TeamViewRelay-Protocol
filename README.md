@@ -194,6 +194,12 @@ TeamViewRelay 服务端并行开放多扇“传输门”，所有门共享同一
   回显）；因此任何套都原样回显，不做套间折叠。WS 门无 datagram，`+zstd-dict` 在 WS 门的
   流行为与 `+zstd` 完全一致，客户端按"收到 dict 回显即 zstd 流语义"解释。
 - 裸 QUIC 门 ALPN 未匹配任何候选时握手必须失败。
+- 压缩为**单向语义**：zstd 压缩版本（`+zstd`/`+zstd-dict`）仅作用于下行
+  （服务端→客户端）的可靠流与 datagram；上行（客户端→服务端）恒为 plain——
+  可靠流按 `[varint 长度][payload]` 原样分帧（WS 门为 plain 消息），datagram
+  为裸 protobuf envelope。上行载荷小（握手、命令、回执），且浏览器端解压库
+  fzstd 仅解压；客户端不得对上行启用压缩——服务端一律按 plain 解读，
+  压缩字节过不了 10 秒首帧握手或 envelope 解码。
 
 ### door-control 流（0.9.0-alpha.2 定稿）
 
