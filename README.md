@@ -154,6 +154,12 @@ JSON 转义；null 字段先删除。Battle chunk 摘要不包含 `observedAt`�
   迁出至 `teamviewer/door/v1/door.proto`（字段号逐一不变，线上零变化），并新增
   `BulkTransferStart` 与 bulk 传输通道约定；door-control 下行流全部压缩套
   按需实体化（首帧写出才过线，流序不变）。
+- **0.9.0-alpha.5 上行位置 datagram**：`PlayerHandshakeRequest.unreliable_channels`（13）+
+  `HandshakeAck.unreliable_channels_accepted`（19），Player 上报对称化接收路径。
+- **0.9.0-alpha.6 下行消费对称化**：`PlayerHandshakeRequest.accepts_channels`（14）+
+  `HandshakeAck.downlink_channels_accepted`（20）——Player 通道获得与 WebMap 相同的
+  movement datagram 消费声明/回执；回执字段对两类连接统一填写。纯增量，wire 版本串
+  仍为 0.9.0。
 
 ## 传输门约定
 
@@ -189,6 +195,15 @@ TeamViewRelay 服务端并行开放多扇“传输门”，所有门共享同一
   `WireEnvelope{PLAYER, PlayerReportBundle}`，**仅 players_patch 有值**（带 submit_player_id），
   无长度前缀、恒 plain；未声明会话发来的 datagram 直接丢弃（尽力投递语义，不算违规）。
   丢失零重传：由 digest 核对 + refresh_req + 周期全量自愈。
+- **下行消费声明（0.9.0-alpha.6）**：Player 通道客户端可在 `PlayerHandshakeRequest.accepts_channels`
+  （字段 14，语义镜像 `WebMapHandshakeRequest.accepts_channels`）声明"我可经 datagram 消费"
+  的通道；WebMap 通道继续经字段 6（或 deprecated 布尔）声明。服务端统一在
+  `HandshakeAck.downlink_channels_accepted`（字段 20）回执实际启用的下行消费子集
+  （需会话具备 datagram 能力）；未回执 = 位置全部由可靠流承载。启用后服务端在可靠流
+  patch 中剥离逐 tick 位置（低频保底刷新除外），movement datagram 载荷 = 裸
+  `WireEnvelope{WEB_MAP, Patch{players}}`，**与消费端连接角色无关**（共享批缓存不按
+  角色分裂，消费端按载荷类型识别），压缩由协商套决定（plain/zstd 单帧/字典），无长度前缀。
+  声明了消费但无法解 datagram 的客户端自担损失——低频保底全量最终收敛。
 
 ### 握手与认证
 
