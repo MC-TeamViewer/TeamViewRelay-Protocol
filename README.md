@@ -170,7 +170,7 @@ TeamViewRelay 服务端并行开放多扇“传输门”，所有门共享同一
 
 | 门 | 端口 | 客户端 | 会话识别 |
 | --- | --- | --- | --- |
-| WebSocket | `8765/tcp`（`/ws`） | 浏览器脚本、Java mod | URL path + 握手消息 |
+| WebSocket | `8765/tcp`（`/web-map/ws`） | 浏览器脚本、Java mod | URL path + 握手消息 |
 | WebTransport | `8766/udp`（`/web-map/wt`） | 浏览器脚本 | URL path + 握手消息 |
 | 裸 QUIC | `8767/udp` | Java mod | 无 path，由首个握手消息的通道/载荷类型自识别 |
 
@@ -212,19 +212,24 @@ TeamViewRelay 服务端并行开放多扇“传输门”，所有门共享同一
 
 ### 压缩与版本协商命名（0.9.x 压缩版本）
 
-| 协议版本 | WS 子协议 | WT protocols | QUIC ALPN |
+| 协议版本 | WS 子协议 | WT URL query `?suite=` | QUIC ALPN |
 | --- | --- | --- | --- |
-| plain | `teamviewrelay.plain.v1` | `teamviewrelay.plain.v1` | `teamviewrelay/v1` |
-| +zstd | `teamviewrelay.zstd.v1` | `teamviewrelay.zstd.v1` | `teamviewrelay/v1+zstd` |
-| +zstd-dict | `teamviewrelay.zstd-dict.v1` | `teamviewrelay.zstd-dict.v1` | `teamviewrelay/v1+zstd-dict` |
+| plain | `teamviewrelay.plain.v1` | `plain` | `teamviewrelay/v1` |
+| +zstd | `teamviewrelay.zstd.v1` | `zstd` | `teamviewrelay/v1+zstd` |
+| +zstd-dict | `teamviewrelay.zstd-dict.v1` | `zstd-dict` | `teamviewrelay/v1+zstd-dict` |
 
-- WT protocols 与 WS 子协议同名（WT extended CONNECT 头 `WT-Available-Protocols` /
-  `WT-Protocol`，RFC 9651 结构化字段）。
-- 客户端按偏好序提供候选，服务端选定其一并在门原生协商载体（WS 101 回显 / WT extended CONNECT
-  响应 / TLS ALPN）中回执；协商全程零额外 RTT，压缩不在 protobuf 层协商。
-- 服务端回显必须取自客户端实际提供的候选列表（RFC 6455 硬性要求，严格客户端拒绝列表外的
-  回显）；因此任何套都原样回显，不做套间折叠。WS 门无 datagram，`+zstd-dict` 在 WS 门的
-  流行为与 `+zstd` 完全一致，客户端按"收到 dict 回显即 zstd 流语义"解释。
+- WS 子协议与 QUIC ALPN 按上表；**WT 门以 extended CONNECT 目标 URL 的 query 参数
+  `?suite=<短名>` 为协商唯一权威**。浏览器不把 `WT-Protocol` 响应回执暴露给页面脚本
+  （Chromium issue 435589295），响应头协商通道在浏览器侧断裂，故改走两端共享的 URL：
+  客户端把选定套的短名拼进 query，服务端从同一字符串解析，两端必然一致。未携带
+  `suite`、值为空或无法识别时一律取 `zstd-dict`（压缩率最高）。
+- 客户端按偏好序提供候选，服务端在门原生协商载体（WS 101 回显 / TLS ALPN / WT query）
+  中确定其一；协商全程零额外 RTT，压缩不在 protobuf 层协商。
+- WS 门的服务端回显必须取自客户端实际提供的候选列表（RFC 6455 硬性要求，严格客户端拒绝
+  列表外的回显）；因此任何套都原样回显，不做套间折叠。WS 门无 datagram，`+zstd-dict`
+  在 WS 门的流行为与 `+zstd` 完全一致，客户端按"收到 dict 回显即 zstd 流语义"解释。
+  WT 门的服务端仍以裸 token 回显 `WT-Protocol` 响应头，仅作未来浏览器实现协商语义后
+  的前向兼容。
 - 裸 QUIC 门 ALPN 未匹配任何候选时握手必须失败。
 - 压缩为**单向语义**：zstd 压缩版本（`+zstd`/`+zstd-dict`）仅作用于下行
   （服务端→客户端）的可靠流与 datagram；上行（客户端→服务端）恒为 plain——
@@ -250,6 +255,8 @@ QUIC/WT 门适配层在**全部压缩套**（plain/`+zstd`/`+zstd-dict`）为门
   wire type 必然冲突（`WireEnvelope.channel` 是 varint，`DoorControlFrame.payload`
   是 length-delimited），解析当场报错；解析失败即协议违规，必须显式断开连接，
   不得静默等待或丢弃（`DoorControlFrame` 内未知 oneof 成员仍前向兼容容忍）；
+  **已知许可例外**：浏览器脚本端（fzstd 纯 JS 解压）对门控流损坏选择静默降级
+  不断连——丢弃字典帧、回退独立压缩语义；Java mod 与服务端仍严格执行断连;
 - 流识别按开启序约定：客户端第 1 条双向流 = 应用层上行；服务端第 1 条单向流 = 应用层
   下行；服务端第 2 条单向流 = door-control 下行（服务端→客户端）；客户端第 1 条单向流 =
   door-control 上行（客户端→服务端）；**合同外流（客户端第 2 条起双向流/单向流）一律
