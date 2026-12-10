@@ -929,6 +929,8 @@ message PlayerReportBundle {
   optional ExternalSourceStatus external_source_status = 23;
   optional LastSeenPlayersReplace last_seen_players_replace = 24;
   optional LastSeenPlayerPatchScope last_seen_players_patch = 25;
+  // Increases per connection for player state reports on both transports.
+  optional uint64 players_sequence = 26;
 }
 
 message HandshakeAck {
