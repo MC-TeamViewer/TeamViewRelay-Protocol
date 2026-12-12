@@ -2,6 +2,13 @@
 
 `TeamViewRelay` 的共享协议源。
 
+## 0.9.1-alpha.1：UUID 来源
+
+网络版本 `0.9.1`，最低兼容 `0.6.1`。在线全量和增量字段 20、离线字段 10、身份目录字段 7
+记录 `PlayerUuidSourceKind`，独立于位置来源。缺省或未知值按未知处理，不用于认证。
+`OFFLINE_DERIVED` 仅作兼容标识，不写权威 Tab 历史。旧客户端仍按 UUID 键渲染，
+后端在生成旧版快照、补丁和摘要前省略来源。Mod、Web、Backend 和外部源均需锁定新协议并重新生成绑定。
+
 ## 目录
 
 - `proto/teamviewer/v1/teamviewer.proto`：唯一的 ProtoBuf 真相源

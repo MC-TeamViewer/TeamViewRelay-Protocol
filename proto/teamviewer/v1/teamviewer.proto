@@ -21,6 +21,18 @@ enum PlayerPositionSourceKind {
   PLAYER_POSITION_SOURCE_KIND_EXTERNAL_SOURCE = 3;
 }
 
+// UUID provenance is independent of position source and is not proof of ownership.
+enum PlayerUuidSourceKind {
+  PLAYER_UUID_SOURCE_KIND_UNSPECIFIED = 0;
+  PLAYER_UUID_SOURCE_KIND_GAME_PROFILE = 1;
+  PLAYER_UUID_SOURCE_KIND_EXTERNAL_SOURCE = 2;
+  PLAYER_UUID_SOURCE_KIND_ONLINE_TAB = 3;
+  PLAYER_UUID_SOURCE_KIND_TAB_HISTORY = 4;
+  PLAYER_UUID_SOURCE_KIND_PLAYER_DIRECTORY = 5;
+  // UUID.nameUUIDFromBytes(UTF8("OfflinePlayer:" + case-sensitive player_name)).
+  PLAYER_UUID_SOURCE_KIND_OFFLINE_DERIVED = 6;
+}
+
 enum ExternalSourceHealth {
   EXTERNAL_SOURCE_HEALTH_UNSPECIFIED = 0;
   EXTERNAL_SOURCE_HEALTH_STARTING = 1;
@@ -194,6 +206,7 @@ message PlayerIdentityRecord {
   repeated string aliases = 4;
   repeated string affiliation_ids = 5;
   optional TabPlayerEntry compatibility_tab_entry = 6;
+  optional PlayerUuidSourceKind uuid_source_kind = 7;
 }
 
 message AffiliationGroup {
@@ -528,6 +541,7 @@ message PlayerData {
   optional PlayerPositionSourceKind position_source_kind = 17;
   optional string position_source_display_name = 18;
   optional double position_resolution = 19;
+  optional PlayerUuidSourceKind player_uuid_source_kind = 20;
 }
 
 message PlayerDelta {
@@ -550,6 +564,7 @@ message PlayerDelta {
   optional PlayerPositionSourceKind position_source_kind = 17;
   optional string position_source_display_name = 18;
   optional double position_resolution = 19;
+  optional PlayerUuidSourceKind player_uuid_source_kind = 20;
 }
 
 message LastSeenPlayerData {
@@ -562,6 +577,7 @@ message LastSeenPlayerData {
   int64 last_seen_at_utc_ms = 7;
   int64 position_observed_at_utc_ms = 8;
   int64 offline_detected_at_utc_ms = 9;
+  optional PlayerUuidSourceKind player_uuid_source_kind = 10;
 }
 
 message LastSeenPlayersReplace {
