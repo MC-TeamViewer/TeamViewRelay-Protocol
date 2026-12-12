@@ -184,9 +184,13 @@ TeamViewRelay 服务端并行开放多扇“传输门”，所有门共享同一
 
 | 门 | 端口 | 客户端 | 会话识别 |
 | --- | --- | --- | --- |
-| WebSocket | `8765/tcp`（`/web-map/ws`） | 浏览器脚本、Java mod | URL path + 握手消息 |
-| WebTransport | `8766/udp`（`/web-map/wt`） | 浏览器脚本 | URL path + 握手消息 |
+| WebSocket | `8765/tcp` | 浏览器脚本、Java Mod、外部数据源 | 根路径 `/`，首帧握手识别身份 |
+| WebTransport | `8766/udp` | 浏览器脚本、Java Mod | 根路径 `/`，首帧握手识别身份 |
 | 裸 QUIC | `8767/udp` | Java mod | 无 path，由首个握手消息的通道/载荷类型自识别 |
+
+WS 与 WT 共用已有的应用层握手，不额外探测路径或重定向。先升级后端，再让客户端切换到根路径。
+历史兼容（Legacy）：WS `/mc-client`、`/playeresp` 仅接受 Player 握手，`/web-map/ws`、`/adminws`
+仅接受 WebMap 握手。WT 保留 `/web-map/wt`，不接受 `/mc-client`。路径判断不包含 `?suite=` 等查询参数。
 
 ### 流分帧（各门可靠流通道通用）
 
