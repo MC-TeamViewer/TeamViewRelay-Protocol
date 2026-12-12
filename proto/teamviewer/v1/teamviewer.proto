@@ -542,6 +542,8 @@ message PlayerData {
   optional string position_source_display_name = 18;
   optional double position_resolution = 19;
   optional PlayerUuidSourceKind player_uuid_source_kind = 20;
+  // Display only, scoped to this position. Only trusted external HOSTILE is honored.
+  optional PlayerRelationKind relation_override = 21;
 }
 
 message PlayerDelta {
@@ -565,6 +567,8 @@ message PlayerDelta {
   optional string position_source_display_name = 18;
   optional double position_resolution = 19;
   optional PlayerUuidSourceKind player_uuid_source_kind = 20;
+  // Clear via PlayerUpsert.clear_fields = ["relationOverride"].
+  optional PlayerRelationKind relation_override = 21;
 }
 
 message LastSeenPlayerData {
@@ -578,6 +582,7 @@ message LastSeenPlayerData {
   int64 position_observed_at_utc_ms = 8;
   int64 offline_detected_at_utc_ms = 9;
   optional PlayerUuidSourceKind player_uuid_source_kind = 10;
+  optional PlayerRelationKind relation_override = 11;
 }
 
 message LastSeenPlayersReplace {
